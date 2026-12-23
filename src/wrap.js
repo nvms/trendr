@@ -44,10 +44,10 @@ export function measureText(text) {
   if (hit !== undefined) return hit
   const clean = stripAnsi(text)
   let width = 0
-  for (let i = 0; i < clean.length; i++) {
-    const code = clean.codePointAt(i)
-    if (code > 0xffff) i++
-    width += code === 9 ? tabWidth(width) : charWidth(code)
+  for (let i = 0; i < clean.length;) {
+    const { len, width: w } = glyphAt(clean, i)
+    width += clean.charCodeAt(i) === 9 ? tabWidth(width) : w
+    i += len
   }
   if (measureCache.size >= MEASURE_CACHE_MAX) measureCache.clear()
   measureCache.set(text, width)
@@ -69,9 +69,8 @@ function* visibleChars(str) {
         continue
       }
     }
-    const code = str.codePointAt(i)
-    const len = code > 0xffff ? 2 : 1
-    yield { chunk: pending + str.slice(i, i + len), code, width: charWidth(code) }
+    const { len, width } = glyphAt(str, i)
+    yield { chunk: pending + str.slice(i, i + len), code: str.codePointAt(i), width }
     pending = ''
     i += len
   }
@@ -84,9 +83,51 @@ export function charWidth(code) {
   if (code < 0x300) return 1
   if ((code >= 0x200b && code <= 0x200d) || code === 0xfeff) return 0
   if (code >= 0xfe00 && code <= 0xfe0f) return 0
+  // symbols, box drawing and blocks: no combining marks among them
+  if (code >= 0x2100 && code < 0x2c00) return isWide(code) ? 2 : 1
   if (COMBINING_RE.test(String.fromCodePoint(code))) return 0
   if (code >= 0x1100 && isWide(code)) return 2
   return 1
+}
+
+const PICTOGRAPH_RE = /\p{Extended_Pictographic}/u
+const EMOJI_RE = /\p{Emoji}/u
+const SKINNABLE_RE = /\p{Emoji_Modifier_Base}/u
+
+const isRegional = (code) => code >= 0x1f1e6 && code <= 0x1f1ff
+const isSkinTone = (code) => code >= 0x1f3fb && code <= 0x1f3ff
+const NARROW = { len: 1, width: 1 }
+
+// the glyph that starts at i: a character with the marks after it, or an emoji
+// spelled with several (an emoji presentation selector, a skin tone, pictographs
+// joined by ZWJ, a flag's two letters), which is one glyph two columns wide
+export function glyphAt(str, i) {
+  const code = str.codePointAt(i)
+  if (code < 0x300 && !(str.charCodeAt(i + 1) >= 0x300)) return NARROW
+  const start = i
+  let width = charWidth(code)
+  i += code > 0xffff ? 2 : 1
+  if (width === 0) return { len: i - start, width }
+
+  if (isRegional(code) && isRegional(str.codePointAt(i))) return { len: i + 2 - start, width: 2 }
+  let last = code
+  while (i < str.length) {
+    const next = str.codePointAt(i)
+    const size = next > 0xffff ? 2 : 1
+    if (next === 0xfe0f && EMOJI_RE.test(String.fromCodePoint(last))) width = 2
+    else if (isSkinTone(next) && SKINNABLE_RE.test(String.fromCodePoint(last))) width = 2
+    else if (next === 0x200d && PICTOGRAPH_RE.test(String.fromCodePoint(code)) && i + 1 < str.length) {
+      const joined = str.codePointAt(i + 1)
+      if (PICTOGRAPH_RE.test(String.fromCodePoint(joined))) {
+        width = 2
+        last = joined
+        i += 1 + (joined > 0xffff ? 2 : 1)
+        continue
+      }
+    } else if (charWidth(next) !== 0) break
+    i += size
+  }
+  return { len: i - start, width }
 }
 
 export function sliceVisible(text, maxWidth) {

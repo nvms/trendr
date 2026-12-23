@@ -1507,6 +1507,73 @@ suite('buffer - writeText folds zero-width chars')
 }
 
 // =========================================================================
+// EMOJI OF SEVERAL CODE POINTS
+// =========================================================================
+const WARNING = '\u26a0\ufe0f'
+const CODER = '\u{1f468}\u200d\u{1f4bb}'
+const THUMB = '\u{1f44d}\u{1f3fd}'
+const FLAG = '\u{1f1eb}\u{1f1f7}'
+const KEYCAP = '1\ufe0f\u20e3'
+
+suite('emoji of several code points are one glyph two columns wide')
+{
+  for (const g of [WARNING, CODER, THUMB, FLAG, KEYCAP, '\u2764\ufe0f\u200d\u{1f525}']) {
+    assertEq(measureText(g), 2, `${JSON.stringify(g)} measures 2`)
+    assertEq(measureText(`a${g}b`), 4, `${JSON.stringify(g)} inside text`)
+    const buf = createBuffer(6, 1)
+    writeText(buf, 0, 0, `${g} b`, null, null, 0)
+    assertEq(buf.cells.map((c) => c.ch).join('|'), `${g}|| |b| | `, `${JSON.stringify(g)} is one cell and its placeholder`)
+    assertEq(sliceVisible(`${g}b`, 1), '', 'never cut in half')
+  }
+  assertEq(measureText('\u26a0'), 1, 'without its selector a sign stays narrow')
+  assertEq(measureText(FLAG + FLAG), 4, 'two flags')
+  assertEq(measureText('a\u200d\u{1f4bb}'), 3, 'a joiner after a letter joins nothing')
+}
+
+// a terminal: `graphemes` draws such an emoji as one glyph two columns wide, else each code point by itself
+function terminal(width, graphemes) {
+  const cells = Array(width).fill(' ')
+  let at = 0
+  const put = (ch, w) => {
+    for (let k = at; k < Math.min(width, at + w); k++) {
+      if (cells[k] === '' && k > 0 && k === at) cells[k - 1] = ' '
+      if (cells[k + 1] === '') cells[k + 1] = ' '
+      cells[k] = k === at ? ch : ''
+    }
+    at += w
+  }
+  return {
+    cells,
+    write(output) {
+      for (const [, col, glyph] of String(output).matchAll(/\x1b\[\d+;(\d+)H|\x1b\[[\d;]*m|((?:\p{RI}\p{RI}|[\s\S]\p{M}+(?:\u200d.\p{M}*)*|.\p{Emoji_Modifier}|.(?:\u200d.)+|[\s\S]))/gu)) {
+        if (col) at = Number(col) - 1
+        else if (glyph && graphemes) put(glyph, measureText(glyph))
+        else if (glyph) for (const c of glyph) { const w = charWidth(c.codePointAt(0)); if (w) put(c, w) }
+      }
+    },
+  }
+}
+
+suite('diff - text beside such an emoji is right, however the terminal counts it')
+{
+  const W = 24
+  const lines = [`${WARNING} on this machine`, `x ${WARNING} so a dead ${CODER}!`, `${CODER}${THUMB}ab ${FLAG} cd`, 'plain words only here', `ab ${KEYCAP} ${WARNING}${WARNING} end`, '', `${WARNING} in this machine`]
+  for (const graphemes of [true, false]) {
+    const term = terminal(W, graphemes)
+    let prev = createBuffer(W, 1)
+    let wrong = 0
+    for (let n = 0; n < 400; n++) {
+      const curr = createBuffer(W, 1)
+      writeText(curr, (n * 7) % 3, 0, lines[(n * n + 3 * n) % lines.length], n % 5 ? null : 'red', null, 0)
+      term.write(diff(prev, curr).output)
+      curr.cells.forEach((c, x) => { if (c.ch.length === 1 && c.ch !== term.cells[x]) wrong++ })
+      prev = curr
+    }
+    assertEq(wrong, 0, graphemes ? 'counted as one glyph' : 'counted by code point')
+  }
+}
+
+// =========================================================================
 // WRAP - TRAILING ANSI IN BROKEN WORDS
 // =========================================================================
 suite('wrap - long word keeps trailing ansi')

@@ -1,4 +1,5 @@
 import { BOLD, DIM, ITALIC, UNDERLINE, INVERSE, STRIKETHROUGH } from './ansi.js'
+import { charWidth } from './wrap.js'
 
 const NAMED_COLORS = {
   black: 0, red: 1, green: 2, yellow: 3,
@@ -115,6 +116,16 @@ function cellEq(a, b) {
   return a === b || (a.ch === b.ch && a.fg === b.fg && a.bg === b.bg && a.attrs === b.attrs)
 }
 
+// terminals disagree on how many columns a glyph of several code points takes
+const isUncertain = (ch) => ch.length > 1 && !(ch.length === 2 && ch.codePointAt(0) > 0xffff)
+
+// the columns it takes in a terminal that draws each of its code points alone
+function spreadOf(ch) {
+  let width = 0
+  for (const c of ch) width += charWidth(c.codePointAt(0))
+  return width
+}
+
 export function diff(prev, curr) {
   const w = curr.width
   const h = curr.height
@@ -127,9 +138,11 @@ export function diff(prev, curr) {
 
   for (let y = 0; y < h; y++) {
     let x = 0
+    // cells an uncertain glyph may have been drawn over are written again
+    let redrawTo = 0
     while (x < w) {
       const idx = y * w + x
-      if (curr.cells[idx].ch === '' || cellEq(prev.cells[idx], curr.cells[idx])) {
+      if (curr.cells[idx].ch === '' || (x >= redrawTo && cellEq(prev.cells[idx], curr.cells[idx]))) {
         x++
         continue
       }
@@ -140,7 +153,7 @@ export function diff(prev, curr) {
         const i = y * w + x
         const c = curr.cells[i]
         if (c.ch === '') { x++; continue }
-        if (cellEq(prev.cells[i], c)) break
+        if (x >= redrawTo && cellEq(prev.cells[i], c)) break
 
         changed++
 
@@ -149,6 +162,19 @@ export function diff(prev, curr) {
           lastFg = c.fg
           lastBg = c.bg
           lastAttrs = c.attrs
+        }
+
+        if (isUncertain(c.ch)) {
+          // its columns are blanked first, in case it covers fewer, and the
+          // cursor is placed anew after it
+          const width = x + 1 < w && curr.cells[i + 1].ch === '' ? 2 : 1
+          ensure(width)
+          for (let k = 0; k < width; k++) buf[pos++] = 32
+          writeMoveTo(y + 1, x + 1)
+          writeChar(c.ch)
+          redrawTo = Math.max(redrawTo, x + spreadOf(c.ch))
+          x += width
+          break
         }
 
         writeChar(c.ch)

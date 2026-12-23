@@ -2,7 +2,7 @@ import { jsx, jsxs } from '../jsx-runtime.js'
 import { createSignal } from './signal.js'
 import { useInput, useMouse, useLayout, useCursor, useTheme, useScrollDrag } from './hooks.js'
 import { registerHook } from './renderer.js'
-import { charWidth, measureText } from './wrap.js'
+import { glyphAt, measureText } from './wrap.js'
 
 function prevBoundary(s, i) {
   if (i <= 0) return 0
@@ -47,13 +47,12 @@ export function wrapForEditor(text, width) {
       let fit = 0
       let col = 0
       while (fit < remaining.length) {
-        const cp = remaining.codePointAt(fit)
-        const cw = charWidth(cp)
+        const { len, width: cw } = glyphAt(remaining, fit)
         if (col + cw > width) break
         col += cw
-        fit += cp > 0xffff ? 2 : 1
+        fit += len
       }
-      if (fit === 0) fit = nextBoundary(remaining, 0)
+      if (fit === 0) fit = glyphAt(remaining, 0).len
 
       const chunk = remaining.slice(0, fit)
       const lastSpace = chunk.lastIndexOf(' ')
@@ -107,11 +106,10 @@ export function displayToCursor(row, col, lineMap, text) {
   let i = line.start
   let c = 0
   while (i < line.end && c < col) {
-    const cp = text.codePointAt(i)
-    const w = charWidth(cp)
+    const { len, width: w } = glyphAt(text, i)
     if (c + w > col) break
     c += w
-    i += cp > 0xffff ? 2 : 1
+    i += len
   }
   return i
 }

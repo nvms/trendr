@@ -1,7 +1,7 @@
 import { jsx, jsxs } from '../jsx-runtime.js'
 import { createSignal } from './signal.js'
 import { useInput, useLayout, useCursor, useTheme } from './hooks.js'
-import { charWidth, measureText } from './wrap.js'
+import { glyphAt, measureText } from './wrap.js'
 
 const BOX = { flexDirection: 'row', height: 1, minHeight: 1, flexGrow: 1 }
 
@@ -22,9 +22,7 @@ function sliceByColumns(s, startCol, endCol) {
   let i = 0
   let out = ''
   while (i < s.length) {
-    const cp = s.codePointAt(i)
-    const len = cp > 0xffff ? 2 : 1
-    const w = charWidth(cp)
+    const { len, width: w } = glyphAt(s, i)
     if (col + w > endCol) break
     if (col >= startCol) out += s.slice(i, i + len)
     col += w

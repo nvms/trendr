@@ -1,5 +1,5 @@
 import { parseSgr } from './ansi.js'
-import { charWidth, ansiSeqEnd } from './wrap.js'
+import { glyphAt, ansiSeqEnd } from './wrap.js'
 
 const EMPTY = { ch: ' ', fg: null, bg: null, attrs: 0 }
 
@@ -92,7 +92,6 @@ export function writeText(buf, x, y, text, fg, bg, attrs, maxWidth) {
     const eattrs = ansi === null || ansi.attrs === 0 ? attrs : ansi.attrs
 
     const code = text.codePointAt(i)
-    const len = code > 0xffff ? 2 : 1
 
     if (code === 9) {
       let stop = col + 8 - (col % 8)
@@ -106,7 +105,7 @@ export function writeText(buf, x, y, text, fg, bg, attrs, maxWidth) {
       continue
     }
 
-    const w = charWidth(code)
+    const { len, width: w } = glyphAt(text, i)
 
     if (w === 0) {
       const px = x + col - 1
