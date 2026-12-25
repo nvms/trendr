@@ -366,6 +366,26 @@ suite('TextInput - paste inserts text with newlines joined')
   unmount()
 }
 
+suite('TextInput - onKeyDown sees the text and the cursor')
+{
+  const out = new FakeStream(40, 5)
+  const inp = new FakeInput()
+  let seen = null
+
+  function App() {
+    return jsx(TextInput, { focused: true, initialValue: 'abc', onKeyDown: e => { seen = [e.value, e.cursor] } })
+  }
+
+  const { unmount } = mount(App, { stream: out, stdin: inp })
+  await tick()
+  inp.send('\x1b[D')
+  await tick()
+  inp.send('x')
+  await tick()
+  assertEq(JSON.stringify(seen), '["abc",2]', 'text and cursor before the key')
+  unmount()
+}
+
 suite('TextInput - surrogate-safe backspace')
 {
   const out = new FakeStream(40, 5)

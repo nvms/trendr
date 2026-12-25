@@ -57,9 +57,13 @@ export function TextInput({ onSubmit, onCancel, onChange, onKeyDown, placeholder
 
   useInput((event) => {
     if (!focused) return
-    if (onKeyDown?.(event)) {
-      event.stopPropagation()
-      return
+    if (onKeyDown) {
+      event.value = value()
+      event.cursor = cursor()
+      if (onKeyDown(event)) {
+        event.stopPropagation()
+        return
+      }
     }
     resetBlink()
 
