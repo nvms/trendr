@@ -213,6 +213,10 @@ export function TextArea({ onSubmit, onCancel, onChange, onKeyDown, onCursorChan
     if (onKeyDown) {
       event.value = value()
       event.cursor = cursor()
+      // the row the cursor is on, of the rows the text is wrapped to
+      const wrapped = wrapForEditor(event.value, layout.width || 80)
+      event.row = cursorToDisplay(event.cursor, wrapped, event.value).row
+      event.rows = wrapped.length
       if (onKeyDown(event)) {
         event.stopPropagation()
         return
