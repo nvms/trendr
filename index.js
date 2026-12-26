@@ -5,7 +5,7 @@ export { useInput, useMouse, useResize, useColorScheme, useInterval, useTimeout,
 export { Box, Text, Spacer } from './src/components.js'
 export { TextInput } from './src/text-input.js'
 export { NumberInput } from './src/number-input.js'
-export { TextArea } from './src/text-area.js'
+export { TextArea, textAreaRows } from './src/text-area.js'
 export { List } from './src/list.js'
 export { Table } from './src/table.js'
 export { Tabs } from './src/tabs.js'

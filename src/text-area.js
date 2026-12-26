@@ -80,6 +80,9 @@ export function wrapForEditor(text, width) {
   return lines
 }
 
+// how many rows a TextArea this wide shows the whole text in, for a parent that makes room for it
+export const textAreaRows = (text, width) => wrapForEditor(text, width).length
+
 export function cursorToDisplay(cursor, lineMap, text) {
   for (let row = 0; row < lineMap.length; row++) {
     const line = lineMap[row]
